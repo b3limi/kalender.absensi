@@ -6,6 +6,7 @@
     <title>Kalender Absensi BLIMI</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body class="bg-gray-100 p-2 md:p-8 font-sans">
 
@@ -58,16 +59,54 @@
             <div class="flex items-center px-2 md:px-3 py-1 md:py-1.5 bg-gray-50 rounded-full border border-gray-100"><span class="w-3 h-3 md:w-3.5 md:h-3.5 bg-gray-200 mr-1.5 md:mr-2 rounded-full shadow-sm"></span>Izin</div>
             <div class="flex items-center px-2 md:px-3 py-1 md:py-1.5 bg-gray-50 rounded-full border border-gray-100"><span class="w-3 h-3 md:w-3.5 md:h-3.5 bg-blue-300 mr-1.5 md:mr-2 rounded-full shadow-sm"></span>Libur Bersama</div>
         </div>
+
+        <div class="mt-8 pt-6 border-t border-gray-200">
+            <h2 class="text-lg font-bold text-gray-800 mb-4 text-center md:text-left">Export Data Absensi (Semua Karyawan)</h2>
+            <div class="flex flex-col md:flex-row gap-4 items-center justify-center md:justify-start bg-gray-50 p-4 rounded-xl border border-gray-100">
+                <div class="w-full md:w-48">
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Pilih Bulan:</label>
+                    <select id="exportMonth" class="w-full p-2 text-sm border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all">
+                        <option value="all">Semua Bulan</option>
+                        <option value="01">Januari</option>
+                        <option value="02">Februari</option>
+                        <option value="03">Maret</option>
+                        <option value="04">April</option>
+                        <option value="05">Mei</option>
+                        <option value="06">Juni</option>
+                        <option value="07">Juli</option>
+                        <option value="08">Agustus</option>
+                        <option value="09">September</option>
+                        <option value="10">Oktober</option>
+                        <option value="11">November</option>
+                        <option value="12">Desember</option>
+                    </select>
+                </div>
+                <div class="w-full md:w-48">
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">Pilih Tahun:</label>
+                    <select id="exportYear" class="w-full p-2 text-sm border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-green-500 focus:border-green-500 transition-all">
+                        <option value="all" id="optionAllYear">Semua Tahun</option>
+                        </select>
+                </div>
+                <div class="w-full md:w-auto md:ml-auto mt-2 md:mt-0">
+                    <button onclick="exportToExcel()" class="w-full md:w-auto bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-5 rounded-lg shadow-md transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        Export Excel
+                    </button>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
- const SUPABASE_URL = 'https://ymyxlaunlfdpbovidatw.supabase.co';
+        const SUPABASE_URL = 'https://ymyxlaunlfdpbovidatw.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlteXhsYXVubGZkcGJvdmlkYXR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM3NjkwOTAsImV4cCI6MjA5OTM0NTA5MH0.3Gji3wGmjQt_J5BfaELGz_-VT4MY39H6G1V7PyDCI90';
-         const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
         
         let karyawanData = {};
         let absensiData = [];
         let hariLibur = new Set();
+        
+        const currentYear = new Date().getFullYear();
 
         async function fetchData() {
             try {
@@ -103,7 +142,6 @@
 
                 hariLibur.clear();
                 (holidays || []).forEach(h => {
-                    // Extract hanya tanggal (YYYY-MM-DD) jika ada jam yang terikut
                     const startStr = h.start_date.split(' ')[0].split('T')[0]; 
                     const endStr = (h.end_date || h.start_date).split(' ')[0].split('T')[0];
                     
@@ -240,7 +278,6 @@
 
                 if (isLibur) {
                     bg = 'bg-blue-200 border-blue-400 shadow-sm text-blue-900';
-                    // Jika hari libur tapi tetap bekerja
                     if (hasMasuk || hasKeluar) {
                         let textDurasi = "";
                         if (hasMasuk && hasKeluar) {
@@ -299,7 +336,130 @@
             document.getElementById('absenceSummary').innerText = hariBolos;
         }
 
-        window.onload = fetchData;
+        // ================= LOGIKA EXPORT EXCEL =================
+
+        function initExportUI() {
+            const yearSelect = document.getElementById('exportYear');
+            const monthSelect = document.getElementById('exportMonth');
+            const optionAllYear = document.getElementById('optionAllYear');
+
+            // Generate opsi tahun mulai dari 2023 hingga tahun saat ini
+            for (let y = 2023; y <= currentYear; y++) {
+                yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+            }
+            // Jadikan default tahun berjalan
+            yearSelect.value = currentYear.toString();
+
+            // Logika ketika bulan diubah
+            monthSelect.addEventListener('change', (e) => {
+                if (e.target.value !== 'all') {
+                    // Jika ada pilihan bulan, kunci pilihan 'Semua Tahun' dan default ke tahun berjalan
+                    optionAllYear.disabled = true;
+                    if (yearSelect.value === 'all') {
+                        yearSelect.value = currentYear.toString();
+                    }
+                } else {
+                    // Jika semua bulan dipilih, buka kunci 'Semua Tahun'
+                    optionAllYear.disabled = false;
+                }
+            });
+        }
+
+        function exportToExcel() {
+            if (!absensiData || absensiData.length === 0) {
+                alert("Data absensi belum termuat atau kosong.");
+                return;
+            }
+
+            const month = document.getElementById('exportMonth').value;
+            const year = document.getElementById('exportYear').value;
+
+            // Filter data sesuai pilihan dropdown
+            const filteredData = absensiData.filter(record => {
+                if (!record.date) return false;
+                const [rYear, rMonth, rDay] = record.date.split('-');
+                
+                const matchMonth = (month === 'all') || (rMonth === month);
+                const matchYear = (year === 'all') || (rYear === year);
+
+                return matchMonth && matchYear;
+            });
+
+            if (filteredData.length === 0) {
+                alert("Tidak ada data untuk periode yang Anda pilih.");
+                return;
+            }
+
+            // Strukturisasi data agar rapi saat dimasukkan ke Excel
+            const excelData = filteredData.map(record => {
+                const kary = karyawanData[record.employeeCode] || { nama: 'Karyawan Tidak Diketahui' };
+                
+                let durasi = 0;
+                if (record.checkIn && record.checkIn !== '--' && record.checkOut && record.checkOut !== '--') {
+                    durasi = hitungDurasiDecimal(record.checkIn, record.checkOut);
+                }
+
+                return {
+                    "ID Karyawan": record.employeeCode,
+                    "Nama Karyawan": kary.nama,
+                    "Tanggal": record.date,
+                    "Jam Masuk": record.checkIn && record.checkIn !== '--' ? record.checkIn : "",
+                    "Jam Keluar": record.checkOut && record.checkOut !== '--' ? record.checkOut : "",
+                    "Total Jam Kerja": durasi > 0 ? durasi.toFixed(2) : ""
+                };
+            });
+
+            // Urutkan data berdasarkan Tanggal, kemudian berdasarkan Nama Karyawan
+            excelData.sort((a, b) => {
+                if (a.Tanggal !== b.Tanggal) return a.Tanggal.localeCompare(b.Tanggal);
+                return a["Nama Karyawan"].localeCompare(b["Nama Karyawan"]);
+            });
+
+            // Mendapatkan teks nama bulan dan tahun untuk Judul Excel
+            const labelBulan = month === 'all' ? 'Semua Bulan' : document.getElementById('exportMonth').options[document.getElementById('exportMonth').selectedIndex].text;
+            const labelTahun = year === 'all' ? 'Semua Tahun' : year;
+
+            // 1. MEMBUAT WORKSHEET DENGAN JUDUL DI BAGIAN ATAS (AOA = Array of Arrays)
+            const worksheet = XLSX.utils.aoa_to_sheet([
+                ["LAPORAN DATA ABSENSI KARYAWAN BLIMI"],
+                [`Periode: ${labelBulan} ${labelTahun}`],
+                [] // Baris kosong pembatas
+            ]);
+
+            // 2. MEMASUKKAN DATA JSON DIMULAI DARI BARIS KE-4 (Index A4)
+            XLSX.utils.sheet_add_json(worksheet, excelData, { origin: "A4" });
+
+            // 3. MENYESUAIKAN LEBAR KOLOM SECARA OTOMATIS (Auto-Fit Column Width)
+            const keys = Object.keys(excelData[0]);
+            const colsWidth = keys.map(key => {
+                // Cari teks terpanjang di antara nama properti (header) atau isi data row
+                let maxLen = key.length;
+                excelData.forEach(row => {
+                    const val = row[key] ? row[key].toString() : "";
+                    if (val.length > maxLen) maxLen = val.length;
+                });
+                return { wch: maxLen + 4 }; // Ditambah 4 karakter sebagai padding ekstra agar rapi
+            });
+            worksheet['!cols'] = colsWidth;
+
+            // Membuat Workbook dan menyisipkan Worksheet
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Data Absensi");
+
+            // Menentukan nama file berdasarkan pilihan filter
+            const fileMonth = month === 'all' ? 'SemuaBulan' : month;
+            const fileYear = year === 'all' ? 'SemuaTahun' : year;
+            const fileName = `Export_Absensi_BLIMI_${fileMonth}_${fileYear}.xlsx`;
+
+            // Proses Download File
+            XLSX.writeFile(workbook, fileName);
+        }
+
+        // Jalankan fetch data dan inisialisasi UI Export ketika window dimuat
+        window.onload = () => {
+            fetchData();
+            initExportUI();
+        };
     </script>
 </body>
 </html>
